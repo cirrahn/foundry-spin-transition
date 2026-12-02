@@ -1,0 +1,29 @@
+{
+	"title": "Scene Spin Transition",
+	"description": "Spin-transition your way between scenes!",
+	"authors": [
+		{
+			"name": "cirrahn",
+			"url": "https://www.patreon.com/cirrahn",
+			"discord": "cirrahn",
+			"flags": {
+				"patreon": "cirrahn",
+				"github": "cirrahn"
+			}
+		}
+	],
+	"keywords": [
+		"visuals"
+	],
+	"readme": "README.md",
+	"license": "MIT",
+	"compatibility": {
+		"minimum": "10",
+		"verified": "12.330"
+	},
+	"esmodules": [
+		"module.js"
+	],
+	"socket": true,
+	"repository": "https://github.com/cirrahn/foundry-spin-transition"
+}

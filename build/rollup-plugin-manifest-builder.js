@@ -1,51 +1,25 @@
-import fs from "fs";
-import path from "path";
+import fs from "node:fs";
 
 export class RollupManifestBuilder {
-	static getPlugin (systemPath) {
+	static getPlugin () {
 		return {
 			name: "buildManifest",
-
+			buildStart () {
+				this.addWatchFile("package.json");
+				this.addWatchFile("build/manifest-template.json");
+			},
 			generateBundle () {
-				const packageJson = JSON.parse(fs.readFileSync("package.json", "utf-8"));
-
-				const manifestJson = {
-					"id": packageJson.name,
-					"title": "Scene Spin Transition",
-					"description": `Spin-transition your way between scenes!`,
-					"version": packageJson.version,
-					"authors": [
-						{
-							"name": "cirrahn",
-							"url": "https://www.patreon.com/cirrahn",
-							"discord": "cirrahn",
-							"flags": {
-								"patreon": "cirrahn",
-								"github": "cirrahn",
-							},
-						},
-					],
-					"keywords": [
-						"visuals",
-					],
-					"readme": "README.md",
-					"license": "MIT",
-					"manifest": `https://github.com/cirrahn/foundry-${packageJson.name}/releases/latest/download/module.json`,
-					"download": `https://github.com/cirrahn/foundry-${packageJson.name}/releases/download/v${packageJson.version}/${packageJson.name}.zip`,
-					"changelog": `https://raw.githubusercontent.com/cirrahn/foundry-${packageJson.name}/main/CHANGELOG.md`,
-
-					"compatibility": {
-						"minimum": "10",
-						"verified": "12.330",
-					},
-					"esmodules": [
-						"module.js",
-					],
-					"socket": true,
+				const {name, version} = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+				const {repository, ...metadata} = JSON.parse(fs.readFileSync("build/manifest-template.json", "utf-8"));
+				const manifest = {
+					id: name,
+					...metadata,
+					version,
+					manifest: `${repository}/releases/latest/download/module.json`,
+					download: `${repository}/releases/download/v${version}/${name}.zip`,
+					changelog: `${repository.replace("github.com", "raw.githubusercontent.com")}/main/CHANGELOG.md`,
 				};
-
-				fs.mkdirSync(systemPath, {recursive: true});
-				fs.writeFileSync(path.join(systemPath, "module.json"), JSON.stringify(manifestJson, null, "\t"), "utf-8");
+				this.emitFile({type: "asset", fileName: "module.json", source: JSON.stringify(manifest, null, "\t")});
 			},
 		};
 	}
