@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0
+
+- Update for Foundry v14
+
 ## 1.3.0
 
 - Add API (`game.modules.get("spin-transition").api.transition({sceneId: "..."})`)

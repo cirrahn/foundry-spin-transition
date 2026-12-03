@@ -4,32 +4,32 @@ class SpinTransition {
 	static _SETTINGS_KEY_DURATION = "duration";
 	static _SETTINGS_KEY_STEPS = "steps";
 
-	static _eleBoard = null;
 	static _pendingSpinOut = null;
 
 	/* -------------------------------------------- */
 
-	static async init () {
-		this._initSocket();
+	static init () {
 		this._initHooks();
 		this._initConfig();
-		this._initApi();
+	}
 
-		this._eleBoard = document.getElementById("board");
+	static ready () {
+		this._initSocket();
+		this._initApi();
 	}
 
 	static _initSocket () { game.socket.on(this._SOCKET_ID, evt => this._doSocketReceive(evt)); }
 
 	static _initHooks () {
-		Hooks.on("getSceneNavigationContext", ($html, options) => {
-			const ixActivate = options.findIndex(it => it.name === "SCENES.Activate");
+		Hooks.on("getSceneContextOptions", (app, options) => {
+			const ixActivate = options.findIndex(it => it.label === "SCENE.Activate");
 
 			const toAdd = {
-				name: "Spin Transition",
-				icon: `<i class="fas fa-fw fa-sync"></i>`,
-				condition: li => game.user.isGM && !game.scenes.get(li.data("sceneId")).active,
-				callback: async $li => {
-					await this.doTransition({sceneId: $li.data("sceneId")});
+				label: "Spin Transition",
+				icon: "fa-solid fa-rotate",
+				visible: li => game.user.isGM && li.dataset.sceneId && !game.scenes.get(li.dataset.sceneId).active,
+				onClick: async (evt, li) => {
+					await this.doTransition({sceneId: li.dataset.sceneId});
 				},
 			};
 
@@ -91,7 +91,10 @@ class SpinTransition {
 	/* -------------------------------------------- */
 
 	static async doTransition ({sceneId, duration = null, steps = null}) {
-		const gmUserId = game.user.isGM ? null : this._doTransition_getGmId();
+		const scene = game.scenes.get(sceneId);
+		if (!scene) return ui.notifications.warn(`Scene "${sceneId}" not found!`);
+
+		const gmUserId = game.user.isGM ? null : game.users.activeGM?.id;
 		if (!game.user.isGM && !gmUserId) return ui.notifications.warn(`No active GM user!`);
 
 		await this._doSocketSend(
@@ -105,9 +108,7 @@ class SpinTransition {
 				isRunOnSelf: true,
 			},
 		);
-		const scene = game.scenes.get(sceneId);
-
-		if (game.user.isGM) return scene.activate();
+		if (game.user.isGM) return scene.activate({viewOptions: {transition: {type: null}}});
 
 		await this._doSocketSend({
 			type: "gm-activate-scene",
@@ -116,31 +117,36 @@ class SpinTransition {
 		});
 	}
 
-	static _doTransition_getGmId () {
-		// Use the first active GM in the list
-		const gmUserIds = game.users
-			.filter(user => user.active && user.isGM)
-			.map(user => user.id)
-			.sort();
-		return gmUserIds[0];
-	}
-
 	static async _doAnimateSpinIn ({duration, steps, sceneId}) {
-		this._pendingSpinOut = {duration, steps};
-		this._eleBoard.animate(this._getKeyframes({steps}), this._getAnimOptions({duration}));
-		const isSameScene = sceneId === canvas.scene?.id;
-		await this._doWaitForAnimation({duration});
-		this._eleBoard.style.transform = "scale(0.0001)";
-		if (isSameScene) await this._doAnimateSpinOut();
+		if (!canvas.app?.view || !canvas.ready || canvas.loading) return;
+		if (sceneId !== canvas.scene?.id && game.scenes.get(sceneId)?.active) return;
+
+		const animation = new Animation(new KeyframeEffect(canvas.app.view, this._getKeyframes({steps}), this._getAnimOptions({duration})), document.timeline);
+		animation.play();
+
+		this._pendingSpinOut = {animation, sceneId};
+		await animation.finished;
+
+		if (canvas.scene?.id === sceneId) await this._doAnimateSpinOut();
 	}
 
 	static async _doAnimateSpinOut () {
-		if (!this._pendingSpinOut) return;
-		const {duration, steps} = this._pendingSpinOut;
+		const pending = this._pendingSpinOut;
+		if (!pending || canvas.scene?.id !== pending.sceneId) return;
+
 		this._pendingSpinOut = null;
-		this._eleBoard.animate(this._getKeyframes({steps}).reverse(), this._getAnimOptions({duration}));
-		await this._doWaitForAnimation({duration});
-		this._eleBoard.style.transform = "";
+
+		const {animation} = pending;
+		await animation.finished;
+		do {
+			await new Promise(resolve => canvas.app.renderer.once("postrender", resolve));
+		} while (canvas.app.renderer.lastObjectRendered !== canvas.stage || !canvas.ready || canvas.loading || !canvas.root.visible || canvas.transition.visible);
+
+		animation.reverse();
+
+		await animation.finished;
+
+		animation.cancel();
 	}
 
 	static async _doSocketSend (evt, {isRunOnSelf = false} = {}) {
@@ -158,19 +164,18 @@ class SpinTransition {
 	static _getKeyframes ({steps}) {
 		return [...new Array(steps + 1)].map((_, i) => ({
 			transform: `rotate(${i * 360}deg) scale(${((steps - i) / steps).toFixed(3)})`,
-			filter: `brightness(${((steps - i) / steps).toFixed(3)})`,
+			opacity: (steps - i) / steps,
 		}));
 	}
 
-	static _getAnimOptions ({duration}) { return {duration, iterations: 1}; }
-
-	static async _doWaitForAnimation ({duration}) { await new Promise(resolve => setTimeout(() => resolve(), duration - 15)); }
+	static _getAnimOptions ({duration}) { return {duration, iterations: 1, fill: "both"}; }
 
 	static _doGmActivateScene ({userId, sceneId}) {
 		if (userId !== game.user.id) return;
 
-		game.scenes.get(sceneId).activate().then(null);
+		return game.scenes.get(sceneId)?.activate({viewOptions: {transition: {type: null}}});
 	}
 }
 
-Hooks.on("ready", () => SpinTransition.init());
+Hooks.once("init", () => SpinTransition.init());
+Hooks.once("ready", () => SpinTransition.ready());

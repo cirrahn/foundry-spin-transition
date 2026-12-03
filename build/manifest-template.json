@@ -18,8 +18,8 @@
 	"readme": "README.md",
 	"license": "MIT",
 	"compatibility": {
-		"minimum": "10",
-		"verified": "12.330"
+		"minimum": "14",
+		"verified": "14.371"
 	},
 	"esmodules": [
 		"module.js"
